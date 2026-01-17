@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Finanças Pro Ultra - Meta & Excel</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --primary: #4361ee;
+            --success: #10b981;
+            --danger: #ef4444;
+            --bg: #f8fafc;
+            --card: #ffffff;
+            --text: #1e293b;
+            --text-muted: #64748b;
+            --border: #e2e8f0;
+        }
+
+        [data-theme="dark"] {
+            --bg: #0f172a;
+            --card: #1e293b;
+            --text: #f1f5f9;
+            --text-muted: #b9b3b3;
+            --border: #576c8a;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Inter', sans-serif; transition: background 0.3s, color 0.3s; }
+        body { background-color: var(--bg); color: var(--text); padding: 20px; display: flex; justify-content: center; }
+        .container { width: 100%; max-width: 1000px; display: flex; flex-direction: column; gap: 20px; }
+        .panel { background: var(--card); padding: 20px; border-radius: 16px; border: 1px solid var(--border); box-shadow: 0 4px 12px rgba(0,0,0,0.05); }
+
+        /* Espaçamento entre Novo Lançamento e o resto */
+        .margin-bottom-extra { margin-bottom: 3px; }
+
+        .header-flex { display:grid; justify-content:center; align-items: center; margin-bottom: 10px; }
+        h2 { font-size: 0.9rem; text-transform:uppercase; letter-spacing: 1px; color: var(--text-muted); display: flex; align-items:center; gap: 8px;
+        padding: 15px; }
+
+        .form-row { display: grid; grid-template-columns: 1fr; gap: 10px; }
+        @media (min-width: 768px) { .form-row { grid-template-columns: 2fr 1fr 1fr 1fr auto; } }
+
+        input, select, button { width: 100%; padding: 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--card); color: var(--text); outline: none; }
+        .btn-add { background: var(--primary); color: white; border: none; font-weight: bold; cursor: pointer; }
+        
+        /* Controles de Meta */
+        .tools-row { display: flex; gap: 15px; margin-bottom: 15px; flex-wrap: wrap; align-items: center; }
+        .progress-container { flex: 1; min-width: 150px; background: var(--border); border-radius: 20px; height: 14px; position: relative; overflow: hidden; }
+        .progress-bar { height: 100%; background: var(--primary); width: 0%; transition: width 0.5s ease; }
+        .input-meta { width: 100px; padding: 5px 10px; font-size: 0.8rem; text-align: center; }
+
+        .table-wrapper { width: 100%; overflow-x: auto; max-height: 300px; border: 1px solid var(--border); border-radius: 10px; }
+        table { width: 100%; border-collapse: collapse; min-width: 500px; }
+        th { position: sticky; top: 0; background: var(--bg); padding: 12px; font-size: 0.80rem; text-align: center; }
+        td { padding: 14px 12px; border-bottom: 1px solid var(--border); font-size: 0.9rem; }
+
+        .badge { padding: 4px 8px; border-radius: 6px; font-size: 10px; font-weight: bold; }
+        .bg-in { background: #dcfce7; color: #166534; }
+        .bg-out { background: #fee2e2; color: #991b1b; }
+
+        .grid-summary { display: grid; grid-template-columns: 1fr; gap: 20px; }
+        @media (min-width: 768px) { .grid-summary { grid-template-columns: 1fr 1.5fr; } }
+
+        .stat-card { padding: 20px; border-radius: 12px; text-align: center; }
+        .stat-card.balance { background: var(--primary); color: white; }
+        .stat-val { font-size: 1.5rem; font-weight: 800; margin-top: 5px; }
+
+        .footer-actions { display: flex; gap: 10px; margin-top: 15px; }
+        .btn-excel { background: #1d6f42; color: white; border: none; font-weight: 600; cursor: pointer; }
+        .btn-theme { cursor: pointer; }
+        
+    </style>
+</head>
+<body data-theme="light">
+
+<div class="container">
+    <div class="header-flex">
+        <h1>💰 Ed.finançeira </h1>
+        <button class="btn-theme" onclick="toggleTheme()">🌓 Alternar Tema</button>
+    </div>
+
+    <section class="panel margin-bottom-extra">
+        <h2>➕ Novo Lançamento</h2>
+        <div class="form-row">
+            <input type="text" id="desc" placeholder="Descrição (ex: Aluguel)">
+            <input type="number" id="valor" placeholder="Valor R$">
+            <select id="tipo" onchange="atualizarCategorias()">
+                <option value="despesa">Despesa</option>
+                <option value="receita">Receita</option>
+            </select>
+            <select id="categoria"></select>
+            <button class="btn-add" onclick="adicionar()">Lançar</button>
+        </div>
+    </section>
+
+    <section class="panel">
+        <div class="header-flex">
+            <h2>📋 Histórico</h2>
+            <select id="filtroMes" onchange="render()" style="width: auto; padding: 5px;">
+                <option value="todos">Todos os Meses</option>
+            </select>
+        </div>
+
+        <div class="tools-row">
+            <div style="font-size: 0.8rem;">Meta Gasto: 
+                <input type="number" id="inputMeta" class="input-meta" value="2500" oninput="salvarMeta(); render();">
+            </div>
+            <div class="progress-container">
+                <div id="metaBar" class="progress-bar"></div>
+            </div>
+            <span id="metaTxt" style="font-size: 0.8rem; font-weight: bold;">0%</span>
+        </div>
+
+        <div class="table-wrapper">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Data</th>
+                        <th>Descrição</th>
+                        <th>Categoria</th>
+                        <th>Valor</th>
+                        <th>Deletar</th>
+                    </tr>
+                </thead>
+                <tbody id="corpoTabela"></tbody>
+            </table>
+        </div>
+    </section>
+
+    <div class="grid-summary">
+        <div class="panel">
+            <h2>💰 Resumo Geral</h2>
+            <div class="stat-card balance">
+                <small>Saldo Disponível</small>
+                <div id="res-saldo" class="stat-val">R$ 0,00</div>
+            </div>
+            <div style="display: flex; gap: 10px; margin-top: 15px;">
+                <div style="flex:1; background: #fee2e2; color: #991b1b; padding: 10px; border-radius: 8px; text-align: center;">
+                    <small>Despesas</small><br><strong id="res-despesa">R$ 0,00</strong>
+                </div>
+                <div style="flex:1; background: #dcfce7; color: #166534; padding: 10px; border-radius: 8px; text-align: center;">
+                    <small>Receitas</small><br><strong id="res-receita">R$ 0,00</strong>
+                </div>
+            </div>
+            <div class="footer-actions">
+                <button class="btn-theme btn-excel" onclick="exportarExcel()">📗 Exportar Excel (.xlsx)</button>
+                <button class="btn-theme" style="color:var(--danger)" onclick="reiniciarTudo()">🗑️ Limpar Tudo</button>
+            </div>
+        </div>
+
+        <div class="panel">
+            <h2>📊 Gastos por Categoria</h2>
+            <div style="height: 250px;">
+                <canvas id="graficoCategorias"></canvas>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    const categoriasBase = {
+        despesa: { 'Alimentação': 0, 'Moradia': 0, 'Transporte': 0, 'Lazer': 0, 'Saúde': 0, 'Outros': 0 },
+        receita: { 'Salário': 0, 'Investimento': 0, 'Freelance': 0, 'Extra': 0 }
+    };
+
+    let dados = JSON.parse(localStorage.getItem('financas_v7')) || [];
+    let chart;
+
+    // Carregar Meta salva
+    document.getElementById('inputMeta').value = localStorage.getItem('meta_financeira') || 2500;
+
+    function toggleTheme() {
+        const body = document.body;
+        body.setAttribute('data-theme', body.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
+    }
+
+    function salvarMeta() {
+        localStorage.setItem('meta_financeira', document.getElementById('inputMeta').value);
+    }
+
+    function atualizarCategorias() {
+        const tipo = document.getElementById('tipo').value;
+        const combo = document.getElementById('categoria');
+        combo.innerHTML = Object.keys(categoriasBase[tipo]).map(c => `<option value="${c}">${c}</option>`).join('');
+    }
+
+    function popularFiltroMeses() {
+        const filtro = document.getElementById('filtroMes');
+        const meses = [...new Set(dados.map(d => d.data.substring(3)))];
+        filtro.innerHTML = '<option value="todos">Todos os Meses</option>' + 
+                          meses.map(m => `<option value="${m}">${m}</option>`).join('');
+    }
+
+    function adicionar() {
+        const desc = document.getElementById('desc').value;
+        const valor = parseFloat(document.getElementById('valor').value);
+        const tipo = document.getElementById('tipo').value;
+        const categoria = document.getElementById('categoria').value;
+
+        if (!desc || isNaN(valor)) return alert("Preencha descrição e valor!");
+
+        const hoje = new Date();
+        const dataStr = hoje.toLocaleDateString('pt-BR');
+
+        dados.unshift({ desc, valor, tipo, categoria, data: dataStr, timestamp: hoje.getTime() });
+        salvar();
+        document.getElementById('desc').value = '';
+        document.getElementById('valor').value = '';
+    }
+
+    function remover(index) {
+        dados.splice(index, 1);
+        salvar();
+    }
+
+    function reiniciarTudo() {
+        if (confirm("Apagar todos os dados?")) { dados = []; salvar(); }
+    }
+
+    function salvar() {
+        localStorage.setItem('financas_v7', JSON.stringify(dados));
+        popularFiltroMeses();
+        render();
+    }
+
+    function render() {
+        const tabela = document.getElementById('corpoTabela');
+        const filtro = document.getElementById('filtroMes').value;
+        const metaAtual = parseFloat(document.getElementById('inputMeta').value) || 1;
+        tabela.innerHTML = '';
+        
+        let saldo = 0, totalIn = 0, totalOut = 0, gastosPorCat = {};
+        const dadosFiltrados = dados.filter(d => filtro === 'todos' || d.data.endsWith(filtro));
+
+        dadosFiltrados.forEach((item, i) => {
+            if (item.tipo === 'receita') {
+                totalIn += item.valor;
+                saldo += item.valor;
+            } else {
+                totalOut += item.valor;
+                saldo -= item.valor;
+                gastosPorCat[item.categoria] = (gastosPorCat[item.categoria] || 0) + item.valor;
+            }
+
+            tabela.innerHTML += `
+                <tr>
+                    <td><small>${item.data}</small></td>
+                    <td><strong>${item.desc}</strong></td>
+                    <td><span class="badge ${item.tipo === 'receita' ? 'bg-in' : 'bg-out'}">${item.categoria}</span></td>
+                    <td style="color: ${item.tipo === 'receita' ? 'var(--success)' : 'var(--danger)'}">
+                        R$ ${item.valor.toLocaleString('pt-BR', {minimumFractionDigits: 2})}
+                    </td>
+                    <td><button onclick="remover(${i})" style="border:none; background:none; cursor:pointer">🗑️</button></td>
+                </tr>
+            `;
+        });
+
+        document.getElementById('res-saldo').innerText = `R$ ${saldo.toLocaleString('pt-BR', {minimumFractionDigits: 2})}`;
+        document.getElementById('res-despesa').innerText = `R$ ${totalOut.toLocaleString('pt-BR', {minimumFractionDigits: 2})}`;
+        document.getElementById('res-receita').innerText = `R$ ${totalIn.toLocaleString('pt-BR', {minimumFractionDigits: 2})}`;
+
+        const perc = Math.min((totalOut / metaAtual) * 100, 100);
+        document.getElementById('metaBar').style.width = perc + '%';
+        document.getElementById('metaBar').style.background = perc > 90 ? 'var(--danger)' : 'var(--primary)';
+        document.getElementById('metaTxt').innerText = Math.round(perc) + '%';
+
+        renderChart(gastosPorCat);
+    }
+
+    function renderChart(gastos) {
+        const ctx = document.getElementById('graficoCategorias').getContext('2d');
+        if (chart) chart.destroy();
+        if (Object.keys(gastos).length === 0) return;
+
+        chart = new Chart(ctx, {
+            type: 'doughnut',
+            data: {
+                labels: Object.keys(gastos),
+                datasets: [{
+                    data: Object.values(gastos),
+                    backgroundColor: ['#4361ee', '#10b981', '#ef4444', '#f59e0b', '#8b5cf6', '#0ea5e9']
+                }]
+            },
+            options: { maintainAspectRatio: false, plugins: { legend: { position: 'bottom' } } }
+        });
+    }
+
+    // EXCEL COM SALDO ACUMULADO
+    function exportarExcel() {
+        if (dados.length === 0) return alert("Nada para exportar!");
+
+        // Inverte para calcular o saldo cronologicamente (do mais antigo ao mais novo)
+        const copiaDados = [...dados].reverse();
+        let saldoAcumulado = 0;
+
+        const ws_data = [
+            ["Data", "Descrição", "Categoria", "Tipo", "Valor (R$)", "Saldo Acumulado (R$)"]
+        ];
+
+        copiaDados.forEach(item => {
+            if (item.tipo === 'receita') saldoAcumulado += item.valor;
+            else saldoAcumulado -= item.valor;
+
+            ws_data.push([
+                item.data,
+                item.desc,
+                item.categoria,
+                item.tipo.toUpperCase(),
+                item.valor,
+                saldoAcumulado
+            ]);
+        });
+
+        const wb = XLSX.utils.book_new();
+        const ws = XLSX.utils.aoa_to_sheet(ws_data);
+        ws['!cols'] = [{wch: 12}, {wch: 30}, {wch: 20}, {wch: 12}, {wch: 15}, {wch: 20}];
+
+        XLSX.utils.book_append_sheet(wb, ws, "Financeiro");
+        XLSX.writeFile(wb, "Relatorio_Com_Saldo.xlsx");
+    }
+
+    atualizarCategorias();
+    popularFiltroMeses();
+    render();
+</script>
+</body>
+</html>
